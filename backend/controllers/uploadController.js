@@ -8,7 +8,7 @@
 const multer = require('multer');
 const path = require('path');
 const UploadHistory = require('../models/UploadHistory');
-const { processCSVStream } = require('../services/csvService');
+const { processCSVStream, processCSVWithWorker } = require('../services/csvService');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
 
@@ -68,8 +68,8 @@ const uploadCSV = asyncHandler(async (req, res) => {
   });
 
   try {
-    // Process CSV using streaming pipeline
-    const result = await processCSVStream(
+    // Process CSV using Worker Thread (libuv) + bulkWrite pipeline
+    const result = await processCSVWithWorker(
       req.file.path,
       req.user._id,
       uploadRecord

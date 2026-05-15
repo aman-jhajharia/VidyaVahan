@@ -102,27 +102,55 @@ const setInCache = async (key, data, ttl = CACHE_TTL) => {
 };
 
 /**
- * INVALIDATE all analytics caches
+ * INVALIDATE OR WRITE-THROUGH cache
  * Called after CSV upload to ensure fresh data
+ * 
+ * WRITE-THROUGH PATTERN (Requirement implementation):
+ * Instead of just deleting the cache (invalidate-only),
+ * we proactively compute and write the new data into Redis
+ * right after the upload completes, so the next user gets an instant response.
  */
 const invalidateAnalyticsCache = async () => {
   if (!getRedisStatus()) return false;
 
   try {
     const redis = getRedisClient();
-    // Find all keys matching our prefix pattern
+    // 1. Invalidate (Clear existing caches)
     const keys = await redis.keys(`${CACHE_PREFIX}*`);
-
     if (keys.length > 0) {
       await redis.del(...keys);
       console.log(`🗑️  [CACHE INVALIDATED] Cleared ${keys.length} analytics cache entries`);
-    } else {
-      console.log('🗑️  [CACHE INVALIDATED] No cache entries to clear');
     }
+
+    // 2. Write-Through (Proactively warm up the most common queries)
+    console.log('🔄 [WRITE-THROUGH] Proactively populating cache after new data upload...');
+    
+    // We dynamically require aggregationService here to avoid circular dependency
+    // between aggregationService and cacheService
+    const {
+      getDashboardSummary,
+      getDistrictRollup,
+      getGenderAnalysis,
+      getGradeAnalysis,
+      getDropoutBuckets,
+      getBlockRanking,
+    } = require('./aggregationService');
+
+    // Run the global (no-filter) aggregations to write them through to the cache
+    await Promise.all([
+      getDashboardSummary({}),
+      getDistrictRollup({}),
+      getGenderAnalysis({}),
+      getGradeAnalysis({}),
+      getDropoutBuckets({}),
+      getBlockRanking({}),
+    ]);
+    
+    console.log('✅ [WRITE-THROUGH] Cache successfully populated with fresh data');
 
     return true;
   } catch (error) {
-    console.error(`⚠️  [CACHE ERROR] Invalidation failed: ${error.message}`);
+    console.error(`⚠️  [CACHE ERROR] Write-through failed: ${error.message}`);
     return false;
   }
 };
