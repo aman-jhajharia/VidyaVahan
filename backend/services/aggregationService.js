@@ -527,7 +527,7 @@ const getDashboardSummary = async (filters = {}, user = null) => {
     pipeline.push({
       $group: {
         _id: null,
-        totalSchools: { $addToSet: '$schoolName' },
+        totalSchools: { $addToSet: { n: '$schoolName', b: '$block', d: '$district' } },
         totalStudents: { $sum: '$totalStudents' },
         totalEnrolled: { $sum: '$enrolledStudents' },
         totalDropouts: { $sum: '$dropoutCount' },
